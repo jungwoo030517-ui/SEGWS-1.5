@@ -30,30 +30,16 @@ except Exception as e:
 # ==========================================
 # 3. Session State Initialization (Isolated p1 & p2)
 # ==========================================
-PRESETS = {
-    "Disturbance Demo (Both Off-Spec)": {
-        "p1": {"y_H2": 0.3405, "y_CO": 0.0378, "y_CO2": 0.1514, "y_CH4": 0.0108, "u_rinse": 0.1600, "t_feed": 310.0},
-        "p2": {"y_H2": 0.3550, "y_CO": 0.0320, "y_CO2": 0.1300, "y_CH4": 0.0120, "u_rinse": 0.1150, "t_feed": 310.0}
-    },
-    "Normal Base Condition": {
-        "p1": {"y_H2": 0.3405, "y_CO": 0.0378, "y_CO2": 0.1514, "y_CH4": 0.0108, "u_rinse": 0.1600, "t_feed": 310.0},
-        "p2": {"y_H2": 0.3405, "y_CO": 0.0378, "y_CO2": 0.1514, "y_CH4": 0.0108, "u_rinse": 0.1600, "t_feed": 310.0}
-    },
-    "High-CO₂ & Low-Rinse Shift": {
-        "p1": {"y_H2": 0.3500, "y_CO": 0.0350, "y_CO2": 0.1400, "y_CH4": 0.0110, "u_rinse": 0.1600, "t_feed": 300.0},
-        "p2": {"y_H2": 0.3450, "y_CO": 0.0450, "y_CO2": 0.1550, "y_CH4": 0.0120, "u_rinse": 0.1050, "t_feed": 340.0}
-    }
+DEFAULT_STATES = {
+    "p1": {"y_H2": 0.3405, "y_CO": 0.0378, "y_CO2": 0.1514, "y_CH4": 0.0108, "u_rinse": 0.1600, "t_feed": 310.0},
+    "p2": {"y_H2": 0.3550, "y_CO": 0.0320, "y_CO2": 0.1300, "y_CH4": 0.0120, "u_rinse": 0.1150, "t_feed": 310.0}
 }
 
-def apply_preset(preset_name):
-    data = PRESETS[preset_name]
+if "p1_y_H2" not in st.session_state or "p2_y_H2" not in st.session_state:
     for phase in ("p1", "p2"):
-        for k, v in data[phase].items():
+        for k, v in DEFAULT_STATES[phase].items():
             lo, hi = ranges[f"{phase}_{k}"]
             st.session_state[f"{phase}_{k}"] = float(np.clip(v, lo, hi))
-
-if "p1_y_H2" not in st.session_state or "p2_y_H2" not in st.session_state:
-    apply_preset("Disturbance Demo (Both Off-Spec)")
 
 # ==========================================
 # 4. Optimal Operating Condition Search Engine
@@ -131,13 +117,6 @@ view_choice = st.sidebar.radio(
 )
 active_phase = "p1" if view_choice.startswith("Phase 1") else "p2"
 phase_label = "Phase 1" if active_phase == "p1" else "Phase 2"
-
-st.sidebar.markdown("---")
-st.sidebar.caption("📌 **Load Scenario Preset (Sets Both Phases)**")
-for name in PRESETS.keys():
-    if st.sidebar.button(f"🔹 {name}", key=f"btn_{name}", use_container_width=True):
-        apply_preset(name)
-        st.rerun()
 
 st.sidebar.markdown("---")
 st.sidebar.header(f"⚙️ {phase_label} Parameters")
