@@ -42,6 +42,11 @@ for prefix in ("p1", "p2"):
             lo, hi = ranges[key]
             st.session_state[key] = float(np.clip(v, lo, hi))
 
+if "opt_result" not in st.session_state:
+    st.session_state["opt_result"] = None
+if "opt_elapsed_ms" not in st.session_state:
+    st.session_state["opt_elapsed_ms"] = 0.0
+
 # ==========================================
 # 4. Optimal Operating Condition Search Engine (Base -> Disturbance)
 # ==========================================
@@ -353,8 +358,12 @@ with col_b2:
 if btn_click:
     with st.spinner(f"Evaluating {N_CAND:,} candidate operating points..."):
         t_start = time.perf_counter()
-        res_opt = optimize_disturbance_control(base_state, dist_state, h2_spec=95.0, co2_spec=95.0)
-        t_elapsed = (time.perf_counter() - t_start) * 1000.0
+        st.session_state["opt_result"] = optimize_disturbance_control(base_state, dist_state, h2_spec=95.0, co2_spec=95.0)
+        st.session_state["opt_elapsed_ms"] = (time.perf_counter() - t_start) * 1000.0
+
+if st.session_state["opt_result"] is not None:
+    res_opt = st.session_state["opt_result"]
+    t_elapsed = st.session_state["opt_elapsed_ms"]
 
     st.success(f"⚡ Search Completed! (Elapsed Time: **{t_elapsed:.1f} ms**)")
 
@@ -377,13 +386,13 @@ if btn_click:
             st.metric(
                 label="Recommended Feed Time (t_feed)",
                 value=f"{res_opt['t_feed']:.0f} s",
-                delta=f"{dt_from_current:+.0f} s ({gain_pct_current:+.1f}% vs Disturbance)"
+                delta=f"{dt_from_current:+.0f} s ({gain_pct_current:+.1f}% vs Current)"
             )
         with res_m2:
             st.metric(
                 label="Recommended Rinse Velocity (u_rinse)",
                 value=f"{res_opt['u_rinse']:.4f} m/s",
-                delta=f"{du_from_current:+.4f} m/s (vs Disturbance)"
+                delta=f"{du_from_current:+.4f} m/s (vs Current)"
             )
 
         st.write(f"- **Expected H₂ Purity**: `{res_opt['h2_pred']:.2f} %` (Target ≥ 95.0%)")
