@@ -42,14 +42,14 @@ if "p1_y_H2" not in st.session_state or "p2_y_H2" not in st.session_state:
             st.session_state[f"{phase}_{k}"] = float(np.clip(v, lo, hi))
 
 # ==========================================
-# 4. Optimal Operating Condition Search Engine
+# 4. Optimal Operating Condition Search Engine (Phase-Aware)
 # ==========================================
-def optimize_for_mode(active_mode, p1_dict, p2_dict, h2_spec=95.0, co2_spec=90.0, w_u=0.2, margin=0.0):
+def optimize_for_mode(active_mode, p1_dict, p2_dict, h2_spec=95.0, co2_spec=90.0, w_u=0.6, margin=0.0):
     t_min, t_max = ranges[f"{active_mode}_t_feed"]
     u_min, u_max = ranges[f"{active_mode}_u_rinse"]
 
     t_grid = np.linspace(t_min, t_max, 201)
-    u_grid = np.linspace(u_min, u_max, 51)
+    u_grid = np.linspace(u_min, u_max, 61)
     tt, uu = np.meshgrid(t_grid, u_grid, indexing='ij')
     cand_t, cand_u = tt.ravel(), uu.ravel()
     n_cand = len(cand_t)
@@ -60,7 +60,7 @@ def optimize_for_mode(active_mode, p1_dict, p2_dict, h2_spec=95.0, co2_spec=90.0
     Xc = np.empty((n_cand, 12), dtype=float)
 
     if active_mode == "p1":
-        # Normal Operation dashboard: steady-state optimization
+        # Normal Operation: Steady-State optimization (Phase 1 = Phase 2)
         for offset in (0, 6):
             Xc[:, offset + 0] = p1_dict['y_H2']
             Xc[:, offset + 1] = p1_dict['y_CO']
@@ -69,7 +69,7 @@ def optimize_for_mode(active_mode, p1_dict, p2_dict, h2_spec=95.0, co2_spec=90.0
             Xc[:, offset + 4] = cand_t
             Xc[:, offset + 5] = cand_u
     else:
-        # Disturbance dashboard: optimize post-disturbance operation conditioned on Normal Operation baseline
+        # Disturbance: Transition optimization conditioned on Normal Operation (Phase 1)
         Xc[:, 0] = p1_dict['y_H2']
         Xc[:, 1] = p1_dict['y_CO']
         Xc[:, 2] = p1_dict['y_CO2']
@@ -85,26 +85,46 @@ def optimize_for_mode(active_mode, p1_dict, p2_dict, h2_spec=95.0, co2_spec=90.0
         Xc[:, 11] = cand_u
 
     Y = surrogate.predict_array(Xc, check=False)
-    feas = (Y[:, 0] >= (h2_spec + margin)) & (Y[:, 1] >= co2_spec)
+    h2_arr, co2_arr = Y[:, 0], Y[:, 1]
 
-    if feas.any():
-        score = np.where(feas, t_n - w_u * u_n, -np.inf)
-        k2 = int(np.argmax(score))
+    # Priority 1: Simultaneously satisfy H2 >= 95.0% and CO2 >= 90.0%
+    feas_both = (h2_arr >= (h2_spec + margin)) & (co2_arr >= (co2_spec + margin))
+
+    if feas_both.any():
+        # Balance productivity (maximize t_feed) and steam cost reduction (minimize u_rinse)
+        score = np.where(feas_both, t_n - w_u * u_n, -np.inf)
+        k = int(np.argmax(score))
         return {
-            't_feed': float(cand_t[k2]),
-            'u_rinse': float(cand_u[k2]),
-            'h2_pred': float(Y[k2, 0]),
-            'co2_pred': float(Y[k2, 1])
+            'status': 'optimal',
+            't_feed': float(cand_t[k]),
+            'u_rinse': float(cand_u[k]),
+            'h2_pred': float(h2_arr[k]),
+            'co2_pred': float(co2_arr[k])
         }
-    else:
-        k2 = int(np.argmax(Y[:, 0] + Y[:, 1]))
+
+    # Priority 2: If both cannot be met simultaneously, maintain H2 >= 95.0% and maximize CO2 purity
+    feas_h2 = h2_arr >= h2_spec
+    if feas_h2.any():
+        score_h2 = np.where(feas_h2, co2_arr + 0.5 * t_n - 0.3 * u_n, -np.inf)
+        k = int(np.argmax(score_h2))
         return {
-            't_feed': float(cand_t[k2]),
-            'u_rinse': float(cand_u[k2]),
-            'h2_pred': float(Y[k2, 0]),
-            'co2_pred': float(Y[k2, 1]),
-            'infeasible': True
+            'status': 'partial_h2_only',
+            't_feed': float(cand_t[k]),
+            'u_rinse': float(cand_u[k]),
+            'h2_pred': float(h2_arr[k]),
+            'co2_pred': float(co2_arr[k])
         }
+
+    # Priority 3: Extreme disturbance fallback minimizing weighted purity deficit
+    penalty = np.maximum(0.0, h2_spec - h2_arr) * 2.0 + np.maximum(0.0, co2_spec - co2_arr)
+    k = int(np.argmin(penalty))
+    return {
+        'status': 'infeasible',
+        't_feed': float(cand_t[k]),
+        'u_rinse': float(cand_u[k]),
+        'h2_pred': float(h2_arr[k]),
+        'co2_pred': float(co2_arr[k])
+    }
 
 # ==========================================
 # 5. Sidebar - Operation Mode Switcher & Inputs
@@ -348,9 +368,9 @@ with col_b2:
     btn_click = st.button(f"🚀 Auto-Search Optimal ({mode_label})", type="primary", use_container_width=True)
 
 if btn_click:
-    with st.spinner("Evaluating 10,251 candidate operating points..."):
+    with st.spinner("Evaluating 12,261 candidate operating points..."):
         t_start = time.perf_counter()
-        tier2 = optimize_for_mode(active_mode, normal_state, disturb_state, h2_spec=95.0, co2_spec=90.0)
+        res_opt = optimize_for_mode(active_mode, normal_state, disturb_state, h2_spec=95.0, co2_spec=90.0)
         t_elapsed = (time.perf_counter() - t_start) * 1000.0
 
     st.success(f"⚡ Search Completed! (Elapsed Time: **{t_elapsed:.1f} ms**)")
@@ -358,42 +378,49 @@ if btn_click:
     with st.expander(f"📌 **Recommended {mode_label} Operating Conditions (Click to Expand/Collapse)**", expanded=True):
         cur_t = active_state['t_feed']
         cur_u = active_state['u_rinse']
+        dt_from_current = res_opt['t_feed'] - cur_t
+        gain_pct_current = (dt_from_current / cur_t * 100.0) if cur_t > 0 else 0.0
+        du_from_current = res_opt['u_rinse'] - cur_u
 
-        if tier2 and 'infeasible' not in tier2:
-            dt_from_current = tier2['t_feed'] - cur_t
-            gain_pct_current = (dt_from_current / cur_t * 100.0) if cur_t > 0 else 0.0
-            du_from_current = tier2['u_rinse'] - cur_u
+        if res_opt['status'] == 'optimal':
+            st.markdown(f"##### 🔸 **Optimal Control Mode ({mode_label} — Both Specs Met)**")
+        elif res_opt['status'] == 'partial_h2_only':
+            st.markdown(f"##### 🔸 **H₂-Priority Control Mode ({mode_label} — Transition CO₂ Limit)**")
+        else:
+            st.markdown(f"##### 🔸 **Best Compromised Control Mode ({mode_label})**")
 
-            st.markdown(f"##### 🔸 **Productivity-Maximized Optimal Control Mode ({mode_label})**")
+        res_m1, res_m2 = st.columns(2)
+        with res_m1:
+            st.metric(
+                label="Recommended Feed Time (t_feed)",
+                value=f"{res_opt['t_feed']:.0f} s",
+                delta=f"{dt_from_current:+.0f} s ({gain_pct_current:+.1f}% vs Current)"
+            )
+        with res_m2:
+            st.metric(
+                label="Recommended Rinse Velocity (u_rinse)",
+                value=f"{res_opt['u_rinse']:.4f} m/s",
+                delta=f"{du_from_current:+.4f} m/s (vs Current)"
+            )
 
-            res_m1, res_m2 = st.columns(2)
+        st.write(f"- **Expected H₂ Purity**: `{res_opt['h2_pred']:.2f} %` (Target ≥ 95.0%)")
+        st.write(f"- **Expected CO₂ Purity**: `{res_opt['co2_pred']:.2f} %` (Target ≥ 90.0%)")
 
-            with res_m1:
-                st.metric(
-                    label="Recommended Feed Time (t_feed)",
-                    value=f"{tier2['t_feed']:.0f} s",
-                    delta=f"{dt_from_current:+.0f} s ({gain_pct_current:+.1f}% vs Current)"
-                )
-            with res_m2:
-                st.metric(
-                    label="Recommended Rinse Velocity (u_rinse)",
-                    value=f"{tier2['u_rinse']:.4f} m/s",
-                    delta=f"{du_from_current:+.4f} m/s (vs Current)"
-                )
-
-            st.write(f"- **Expected H₂ Purity**: `{tier2['h2_pred']:.2f} %`")
-            st.write(f"- **Expected CO₂ Purity**: `{tier2['co2_pred']:.2f} %`")
-
+        if res_opt['status'] == 'optimal':
             st.info(
-                f"🎯 **Control Summary ({mode_label})**: Adjusting feed time from **{cur_t:.0f} s $\\rightarrow$ {tier2['t_feed']:.0f} s** "
-                f"and rinse velocity from **{cur_u:.4f} m/s $\\rightarrow$ {tier2['u_rinse']:.4f} m/s** "
-                f"achieves **{tier2['h2_pred']:.2f}%** H₂ purity and **{tier2['co2_pred']:.2f}%** CO₂ purity."
+                f"🎯 **Control Summary ({mode_label})**: Adjusting feed time from **{cur_t:.0f} s $\\rightarrow$ {res_opt['t_feed']:.0f} s** "
+                f"and rinse velocity from **{cur_u:.4f} m/s $\\rightarrow$ {res_opt['u_rinse']:.4f} m/s** "
+                f"recovers both targets (**H₂: {res_opt['h2_pred']:.2f}%**, **CO₂: {res_opt['co2_pred']:.2f}%**)."
+            )
+        elif res_opt['status'] == 'partial_h2_only':
+            st.warning(
+                f"⚠️ **Transition Effect**: Due to residual bed loading from Normal Operation, CO₂ purity reaches up to **{res_opt['co2_pred']:.2f}%** "
+                f"in the immediate cycle while maintaining **H₂ ≥ 95.0% ({res_opt['h2_pred']:.2f}%)**."
             )
         else:
-            st.warning(
-                f"⚠️ Strict targets (≥95% H₂ & ≥90% CO₂) cannot be simultaneously met under this feed composition. "
-                f"Best achievable point: **t_feed = {tier2['t_feed']:.0f} s**, **u_rinse = {tier2['u_rinse']:.4f} m/s** "
-                f"(H₂: **{tier2['h2_pred']:.2f}%**, CO₂: **{tier2['co2_pred']:.2f}%**)."
+            st.error(
+                f"🚨 **Extreme Disturbance**: Strict targets cannot be met within a single transition cycle. "
+                f"Recommended operating point minimizes purity loss (**H₂: {res_opt['h2_pred']:.2f}%**, **CO₂: {res_opt['co2_pred']:.2f}%**)."
             )
 
 st.divider()
