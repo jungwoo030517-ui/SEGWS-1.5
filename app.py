@@ -48,7 +48,59 @@ if "opt_elapsed_ms" not in st.session_state:
     st.session_state["opt_elapsed_ms"] = 0.0
 
 # ==========================================
-# 4. Optimal Operating Condition Search Engine (Base -> Disturbance)
+# 4. Purity Card HTML Renderer (with Vertical Bar Gauge)
+# ==========================================
+def draw_purity_card_html(purity_val, target_val, delta_val, is_h2=True):
+    is_pass = purity_val >= target_val
+
+    if is_h2:
+        bar_color = "#28a745" if is_pass else "#dc3545"
+        status_text = "✅ Normal Operation" if is_pass else "🚨 Off-Spec Detected"
+        status_bg = "rgba(40, 167, 69, 0.2)" if is_pass else "rgba(220, 53, 69, 0.2)"
+        status_border = "#28a745" if is_pass else "#dc3545"
+        caption_text = f"ℹ️ High-Purity Hydrogen Spec: ≥ {target_val:.1f}%"
+        delta_color = "#28a745" if delta_val >= 0 else "#dc3545"
+        label_text = "H₂ Dry Purity"
+    else:
+        bar_color = "#28a745" if is_pass else "#ffc107"
+        status_text = "🍃 Capture Spec Met" if is_pass else "⚠️ Monitor Capture Purity"
+        status_bg = "rgba(40, 167, 69, 0.2)" if is_pass else "rgba(255, 193, 7, 0.2)"
+        status_border = "#28a745" if is_pass else "#ffc107"
+        caption_text = f"ℹ️ CO₂ Capture/Storage Guideline: ≥ {target_val:.1f}%"
+        delta_color = "#28a745" if delta_val >= 0 else "#ffc107"
+        label_text = "CO₂ Dry Purity"
+
+    # Y-axis fixed from 70% to 100%
+    y_min = 70.0
+    fill_percent = max(0.0, min(100.0, (purity_val - y_min) / (100.0 - y_min) * 100.0))
+    target_percent = max(0.0, min(100.0, (target_val - y_min) / (100.0 - y_min) * 100.0))
+
+    html_code = f"""<div style="display: flex; align-items: center; justify-content: space-between; padding: 5px 0 15px 0;">
+<div>
+<div style="font-size: 0.95rem; font-weight: 600; opacity: 0.7; margin-bottom: 2px; font-family: 'Arial', sans-serif;">{label_text}</div>
+<div style="font-family: 'Arial', sans-serif; font-size: 2.8rem; font-weight: 800; line-height: 1.1; letter-spacing: -1px;">{purity_val:.2f} %</div>
+<div style="font-size: 0.85rem; font-weight: bold; color: {delta_color}; margin-top: 6px; font-family: 'Arial', sans-serif;">{delta_val:+.2f} % (vs {target_val:.1f}% Target)</div>
+</div>
+<div style="position: relative; width: 75px; height: 85px;">
+<div style="position: absolute; top: 0%; left: 0; right: 0; display: flex; align-items: center; transform: translateY(-50%);">
+<span style="width: 24px; font-family: 'Arial', sans-serif; font-size: 11px; font-weight: bold; color: #64748B; text-align: right; padding-right: 4px;">100</span>
+<div style="width: 5px; height: 1.5px; background-color: #64748B;"></div>
+</div>
+<div style="position: absolute; bottom: {target_percent}%; left: 0; right: 0; display: flex; align-items: center; transform: translateY(50%);">
+<span style="width: 24px; font-family: 'Arial', sans-serif; font-size: 11px; font-weight: bold; color: #64748B; text-align: right; padding-right: 4px;">{int(target_val)}</span>
+<div style="width: 5px; height: 1.5px; background-color: #64748B;"></div>
+</div>
+<div style="position: absolute; top: 0; bottom: 0; left: 29px; width: 1.5px; background-color: #64748B;"></div>
+<div style="position: absolute; bottom: 0; left: 34px; width: 40px; height: {fill_percent}%; background-color: {bar_color}; border-radius: 3px 3px 0 0; transition: height 0.4s ease-in-out;"></div>
+</div>
+</div>
+<div style="background-color: {status_bg}; border: 1px solid {status_border}; border-radius: 8px; padding: 12px; text-align: center; color: {status_border}; font-weight: bold; font-size: 1.35rem;">{status_text}</div>
+<div style="font-size: 0.8rem; opacity: 0.6; margin-top: 6px;">{caption_text}</div>"""
+
+    return html_code
+
+# ==========================================
+# 5. Optimal Operating Condition Search Engine (Base -> Disturbance)
 # ==========================================
 T_MIN, T_MAX = ranges["p2_t_feed"]
 U_MIN, U_MAX = ranges["p2_u_rinse"]
@@ -122,7 +174,7 @@ def optimize_disturbance_control(base_dict, dist_dict, h2_spec=95.0, co2_spec=95
     }
 
 # ==========================================
-# 5. Sidebar - Both Base (Phase 1) & Disturbance (Phase 2) Inputs
+# 6. Sidebar - Both Base (Phase 1) & Disturbance (Phase 2) Inputs
 # ==========================================
 st.sidebar.header("⚙️ Operating Parameters")
 
@@ -179,7 +231,7 @@ st.sidebar.subheader("2. Disturbance Conditions (Current State)")
 dist_state = render_input_section(st.sidebar, "p2")
 
 # ==========================================
-# 6. Real-time Inference & Main Dashboard UI
+# 7. Real-time Inference & Main Dashboard UI
 # ==========================================
 t_inf0 = time.perf_counter()
 preds = surrogate.predict(base_state, dist_state, check=False)
@@ -235,92 +287,29 @@ with col_table:
     st.dataframe(df_summary, use_container_width=True, hide_index=True)
     st.caption(f"⚡ Surrogate Inference Time: **{inf_ms:.3f} ms**")
 
-# Custom CSS for bold wide metric numbers (adaptive color for Light/Dark themes)
-st.markdown("""
-    <style>
-    div[data-testid="stMetricValue"] {
-        font-size: 3.2rem !important;
-        font-family: 'Arial', monospace !important;
-        font-weight: 900 !important;
-        letter-spacing: -1px !important;
-        color: var(--text-color) !important;
-    }
-    div[data-testid="stMetricLabel"] {
-        font-size: 1.15rem !important;
-        font-weight: bold !important;
-    }
-    </style>
-""", unsafe_allow_html=True)
-
-# 1) H2 Purity Card
+# 1) H2 Purity Card (with Bar Gauge)
 with col_h2:
     st.subheader("🎯 Predicted H₂ Purity")
-
     delta_h2 = pred_h2_purity - 95.0
-    st.metric(
-        label="H₂ Dry Purity",
-        value=f"{pred_h2_purity:.2f} %",
-        delta=f"{delta_h2:+.2f} % (vs 95.0% Target)"
+    st.markdown(
+        draw_purity_card_html(pred_h2_purity, 95.0, delta_h2, is_h2=True),
+        unsafe_allow_html=True
     )
 
-    if pred_h2_purity >= 95.0:
-        st.markdown(
-            """
-            <div style="background-color: rgba(40, 167, 69, 0.2); border: 1px solid #28a745; border-radius: 8px; padding: 15px; text-align: center; color: #28a745; font-weight: bold; font-size: 1.35rem;">
-                ✅ Normal Operation
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-    else:
-        st.markdown(
-            """
-            <div style="background-color: rgba(220, 53, 69, 0.2); border: 1px solid #dc3545; border-radius: 8px; padding: 15px; text-align: center; color: #dc3545; font-weight: bold; font-size: 1.35rem;">
-                🚨 Off-Spec Detected
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-
-    st.caption("ℹ️ High-Purity Hydrogen Spec: ≥ 95.0%")
-
-# 2) CO2 Purity Card
+# 2) CO2 Purity Card (with Bar Gauge)
 with col_co2:
     st.subheader("🌱 Predicted CO₂ Purity")
-
     CO2_SPEC = 95.0
     delta_co2 = pred_co2_purity - CO2_SPEC
-    st.metric(
-        label="CO₂ Dry Purity",
-        value=f"{pred_co2_purity:.2f} %",
-        delta=f"{delta_co2:+.2f} % (vs {CO2_SPEC:.1f}% Target)"
+    st.markdown(
+        draw_purity_card_html(pred_co2_purity, CO2_SPEC, delta_co2, is_h2=False),
+        unsafe_allow_html=True
     )
-
-    if pred_co2_purity >= CO2_SPEC:
-        st.markdown(
-            """
-            <div style="background-color: rgba(40, 167, 69, 0.2); border: 1px solid #28a745; border-radius: 8px; padding: 15px; text-align: center; color: #28a745; font-weight: bold; font-size: 1.35rem;">
-                🍃 Capture Spec Met
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-    else:
-        st.markdown(
-            """
-            <div style="background-color: rgba(255, 193, 7, 0.2); border: 1px solid #ffc107; border-radius: 8px; padding: 15px; text-align: center; color: #ffc107; font-weight: bold; font-size: 1.35rem;">
-                ⚠️ Monitor Capture Purity
-            </div>
-            """,
-            unsafe_allow_html=True
-        )
-
-    st.caption(f"ℹ️ CO₂ Capture/Storage Guideline: ≥ {CO2_SPEC:.1f}%")
 
 st.divider()
 
 # ==========================================
-# 7. Optimal Feed Time & Rinse Velocity Recommendation
+# 8. Optimal Feed Time & Rinse Velocity Recommendation
 # ==========================================
 st.subheader("🛠️ Disturbance-Responsive Optimal Operating Conditions (t_feed & u_rinse)")
 st.caption("Searches optimal Disturbance feed step time and rinse velocity (given Base state) to maximize productivity while maintaining ≥ 95.0% H₂ and ≥ 95.0% CO₂ purity.")
@@ -342,10 +331,21 @@ st.markdown("""
     }
     [data-testid="stMainBlockContainer"] div.stButton > button p,
     [data-testid="stMainBlockContainer"] div.stButton > button div[data-testid="stMarkdownContainer"] p {
-        font-size: 1.5rem !important;
-        font-weight: 600 !important;
+        font-size: 1.35rem !important;
+        font-weight: 700 !important;
         color: #FFFFFF !important;
         letter-spacing: -0.5px !important;
+        margin: 0 !important;
+    }
+    [data-testid="stMetricValue"] {
+        font-family: 'Arial', 'Helvetica Neue', 'Helvetica', sans-serif !important;
+        font-size: 2.8rem !important;
+        font-weight: 800 !important;
+        letter-spacing: -1px !important;
+        color: var(--text-color) !important;
+    }
+    [data-testid="stMetricLabel"] {
+        font-weight: 600 !important;
     }
     </style>
 """, unsafe_allow_html=True)
