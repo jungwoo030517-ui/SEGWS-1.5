@@ -365,7 +365,7 @@ st.markdown("""
 col_b1, col_b2, col_b3 = st.columns([1.5, 2, 1.5])
 
 with col_b2:
-    btn_click = st.button(f"🚀 Auto-Search Optimal)", type="primary", use_container_width=True)
+    btn_click = st.button(f"🚀 Auto-Search Optimal", type="primary", use_container_width=True)
 
 if btn_click:
     with st.spinner("Evaluating 12,261 candidate operating points..."):
