@@ -28,7 +28,7 @@ except Exception as e:
     st.stop()
 
 # ==========================================
-# 3. Session State Initialization (Isolated p1 & p2)
+# 3. Session State Initialization (Isolated Normal & Disturbance States)
 # ==========================================
 DEFAULT_STATES = {
     "p1": {"y_H2": 0.3405, "y_CO": 0.0378, "y_CO2": 0.1514, "y_CH4": 0.0108, "u_rinse": 0.1600, "t_feed": 310.0},
@@ -44,9 +44,9 @@ if "p1_y_H2" not in st.session_state or "p2_y_H2" not in st.session_state:
 # ==========================================
 # 4. Optimal Operating Condition Search Engine
 # ==========================================
-def optimize_for_phase(active_phase, p1_dict, p2_dict, h2_spec=95.0, co2_spec=90.0, w_u=0.2, margin=0.0):
-    t_min, t_max = ranges[f"{active_phase}_t_feed"]
-    u_min, u_max = ranges[f"{active_phase}_u_rinse"]
+def optimize_for_mode(active_mode, p1_dict, p2_dict, h2_spec=95.0, co2_spec=90.0, w_u=0.2, margin=0.0):
+    t_min, t_max = ranges[f"{active_mode}_t_feed"]
+    u_min, u_max = ranges[f"{active_mode}_u_rinse"]
 
     t_grid = np.linspace(t_min, t_max, 201)
     u_grid = np.linspace(u_min, u_max, 51)
@@ -59,8 +59,8 @@ def optimize_for_phase(active_phase, p1_dict, p2_dict, h2_spec=95.0, co2_spec=90
 
     Xc = np.empty((n_cand, 12), dtype=float)
 
-    if active_phase == "p1":
-        # Phase 1 dashboard: steady-state optimization for Phase 1
+    if active_mode == "p1":
+        # Normal Operation dashboard: steady-state optimization
         for offset in (0, 6):
             Xc[:, offset + 0] = p1_dict['y_H2']
             Xc[:, offset + 1] = p1_dict['y_CO']
@@ -69,7 +69,7 @@ def optimize_for_phase(active_phase, p1_dict, p2_dict, h2_spec=95.0, co2_spec=90
             Xc[:, offset + 4] = cand_t
             Xc[:, offset + 5] = cand_u
     else:
-        # Phase 2 dashboard: optimize Phase 2 given Phase 1 history
+        # Disturbance dashboard: optimize post-disturbance operation conditioned on Normal Operation baseline
         Xc[:, 0] = p1_dict['y_H2']
         Xc[:, 1] = p1_dict['y_CO']
         Xc[:, 2] = p1_dict['y_CO2']
@@ -107,30 +107,30 @@ def optimize_for_phase(active_phase, p1_dict, p2_dict, h2_spec=95.0, co2_spec=90
         }
 
 # ==========================================
-# 5. Sidebar - Phase Switcher & Inputs
+# 5. Sidebar - Operation Mode Switcher & Inputs
 # ==========================================
-st.sidebar.header("🎛️ Dashboard View Mode")
+st.sidebar.header("🎛️ Operating Mode")
 view_choice = st.sidebar.radio(
-    "Select Active Phase Dashboard",
-    options=["Phase 1 (Baseline / Previous)", "Phase 2 (Current / Disturbed)"],
+    "Select Operating Scenario",
+    options=["Normal Operation", "Disturbance"],
     index=1
 )
-active_phase = "p1" if view_choice.startswith("Phase 1") else "p2"
-phase_label = "Phase 1" if active_phase == "p1" else "Phase 2"
+active_mode = "p1" if view_choice == "Normal Operation" else "p2"
+mode_label = "Normal Operation" if active_mode == "p1" else "Disturbance"
 
 st.sidebar.markdown("---")
-st.sidebar.header(f"⚙️ {phase_label} Parameters")
+st.sidebar.header(f"⚙️ {mode_label} Parameters")
 
 st.sidebar.subheader("1. Feed Gas Composition (Mole Fraction)")
-st.sidebar.number_input("y_H₂", min_value=float(ranges[f'{active_phase}_y_H2'][0]), max_value=float(ranges[f'{active_phase}_y_H2'][1]), step=0.005, format="%.4f", key=f"{active_phase}_y_H2")
-st.sidebar.number_input("y_CO", min_value=float(ranges[f'{active_phase}_y_CO'][0]), max_value=float(ranges[f'{active_phase}_y_CO'][1]), step=0.002, format="%.4f", key=f"{active_phase}_y_CO")
-st.sidebar.number_input("y_CO₂", min_value=float(ranges[f'{active_phase}_y_CO2'][0]), max_value=float(ranges[f'{active_phase}_y_CO2'][1]), step=0.005, format="%.4f", key=f"{active_phase}_y_CO2")
-st.sidebar.number_input("y_CH₄", min_value=float(ranges[f'{active_phase}_y_CH4'][0]), max_value=float(ranges[f'{active_phase}_y_CH4'][1]), step=0.001, format="%.4f", key=f"{active_phase}_y_CH4")
+st.sidebar.number_input("y_H₂", min_value=float(ranges[f'{active_mode}_y_H2'][0]), max_value=float(ranges[f'{active_mode}_y_H2'][1]), step=0.005, format="%.4f", key=f"{active_mode}_y_H2")
+st.sidebar.number_input("y_CO", min_value=float(ranges[f'{active_mode}_y_CO'][0]), max_value=float(ranges[f'{active_mode}_y_CO'][1]), step=0.002, format="%.4f", key=f"{active_mode}_y_CO")
+st.sidebar.number_input("y_CO₂", min_value=float(ranges[f'{active_mode}_y_CO2'][0]), max_value=float(ranges[f'{active_mode}_y_CO2'][1]), step=0.005, format="%.4f", key=f"{active_mode}_y_CO2")
+st.sidebar.number_input("y_CH₄", min_value=float(ranges[f'{active_mode}_y_CH4'][0]), max_value=float(ranges[f'{active_mode}_y_CH4'][1]), step=0.001, format="%.4f", key=f"{active_mode}_y_CH4")
 
-cur_y_H2 = st.session_state[f"{active_phase}_y_H2"]
-cur_y_CO = st.session_state[f"{active_phase}_y_CO"]
-cur_y_CO2 = st.session_state[f"{active_phase}_y_CO2"]
-cur_y_CH4 = st.session_state[f"{active_phase}_y_CH4"]
+cur_y_H2 = st.session_state[f"{active_mode}_y_H2"]
+cur_y_CO = st.session_state[f"{active_mode}_y_CO"]
+cur_y_CO2 = st.session_state[f"{active_mode}_y_CO2"]
+cur_y_CH4 = st.session_state[f"{active_mode}_y_CH4"]
 cur_y_H2O = 1.0 - (cur_y_H2 + cur_y_CO + cur_y_CO2 + cur_y_CH4)
 
 if cur_y_H2O < 0:
@@ -141,22 +141,22 @@ else:
 st.sidebar.subheader("2. Operating Conditions")
 st.sidebar.number_input(
     "Rinse Velocity (m/s)",
-    min_value=float(ranges[f'{active_phase}_u_rinse'][0]),
-    max_value=float(ranges[f'{active_phase}_u_rinse'][1]),
+    min_value=float(ranges[f'{active_mode}_u_rinse'][0]),
+    max_value=float(ranges[f'{active_mode}_u_rinse'][1]),
     step=0.0050,
     format="%.4f",
-    key=f"{active_phase}_u_rinse"
+    key=f"{active_mode}_u_rinse"
 )
 st.sidebar.number_input(
     "Feed Step Time (s)",
-    min_value=float(ranges[f'{active_phase}_t_feed'][0]),
-    max_value=float(ranges[f'{active_phase}_t_feed'][1]),
+    min_value=float(ranges[f'{active_mode}_t_feed'][0]),
+    max_value=float(ranges[f'{active_mode}_t_feed'][1]),
     step=1.0,
     format="%.2f",
-    key=f"{active_phase}_t_feed"
+    key=f"{active_mode}_t_feed"
 )
 
-def get_phase_dict(prefix):
+def get_state_dict(prefix):
     yh2 = st.session_state[f"{prefix}_y_H2"]
     yco = st.session_state[f"{prefix}_y_CO"]
     yco2 = st.session_state[f"{prefix}_y_CO2"]
@@ -171,31 +171,31 @@ def get_phase_dict(prefix):
         "t_feed": st.session_state[f"{prefix}_t_feed"]
     }
 
-p1_state = get_phase_dict("p1")
-p2_state = get_phase_dict("p2")
-active_state = p1_state if active_phase == "p1" else p2_state
+normal_state = get_state_dict("p1")
+disturb_state = get_state_dict("p2")
+active_state = normal_state if active_mode == "p1" else disturb_state
 
 # ==========================================
 # 6. Real-time Inference & Main Dashboard UI
 # ==========================================
 t_inf0 = time.perf_counter()
-if active_phase == "p1":
-    preds = surrogate.predict_steady(p1_state, check=False)
-    x_check = [p1_state[k] for k in ['y_H2', 'y_CO', 'y_CO2', 'y_CH4', 't_feed', 'u_rinse']] * 2
+if active_mode == "p1":
+    preds = surrogate.predict_steady(normal_state, check=False)
+    x_check = [normal_state[k] for k in ['y_H2', 'y_CO', 'y_CO2', 'y_CH4', 't_feed', 'u_rinse']] * 2
 else:
-    preds = surrogate.predict(p1_state, p2_state, check=False)
-    x_check = [p1_state[k] for k in ['y_H2', 'y_CO', 'y_CO2', 'y_CH4', 't_feed', 'u_rinse']] + \
-              [p2_state[k] for k in ['y_H2', 'y_CO', 'y_CO2', 'y_CH4', 't_feed', 'u_rinse']]
+    preds = surrogate.predict(normal_state, disturb_state, check=False)
+    x_check = [normal_state[k] for k in ['y_H2', 'y_CO', 'y_CO2', 'y_CH4', 't_feed', 'u_rinse']] + \
+              [disturb_state[k] for k in ['y_H2', 'y_CO', 'y_CO2', 'y_CH4', 't_feed', 'u_rinse']]
 inf_ms = (time.perf_counter() - t_inf0) * 1000.0
 
 pred_h2_purity = float(preds[surrogate.targets[0]])
 pred_co2_purity = float(preds[surrogate.targets[1]])
 
-st.title(f"⚡ SEWGS Purity Prediction & Control — [{phase_label}]")
-if active_phase == "p1":
-    st.caption("Phase 1 Dashboard: Baseline / Previous Steady-State Purity Prediction & Optimization")
+st.title(f"⚡ SEWGS Purity Prediction & Control — [{mode_label}]")
+if active_mode == "p1":
+    st.caption("Normal Operation Mode: Baseline Steady-State Purity Prediction & Optimization")
 else:
-    st.caption("Phase 2 Dashboard: Current Operating Purity Prediction & Optimization (Conditioned on Phase 1 State)")
+    st.caption("Disturbance Mode: Post-Disturbance Purity Prediction & Optimization (Conditioned on Normal Operation)")
 st.divider()
 
 warn_msgs = surrogate._check(np.atleast_2d(x_check))
@@ -206,7 +206,7 @@ if warn_msgs:
 col_table, col_h2, col_co2 = st.columns([1.1, 1.0, 1.0], gap="medium")
 
 with col_table:
-    st.subheader(f"📋 {phase_label} Operating Conditions")
+    st.subheader(f"📋 {mode_label} Conditions")
 
     comp_str = (
         f"H₂: {active_state['y_H2']:.3f}, CO: {active_state['y_CO']:.3f}, "
@@ -214,15 +214,15 @@ with col_table:
     )
 
     rows_data = [
-        ("Active Dashboard", f"{phase_label} ({'Steady-State' if active_phase == 'p1' else 'Transition from P1'})"),
+        ("Operating Mode", f"{mode_label} ({'Steady-State' if active_mode == 'p1' else 'Feed Disturbance'})"),
         ("Feed Composition", comp_str),
         ("Feed Step Time", f"{active_state['t_feed']:.2f} s"),
         ("Rinse Velocity", f"{active_state['u_rinse']:.4f} m/s"),
         ("Inference Time", f"{inf_ms:.3f} ms")
     ]
-    if active_phase == "p2":
-        p1_str = f"H₂: {p1_state['y_H2']:.3f}, CO: {p1_state['y_CO']:.3f}, CO₂: {p1_state['y_CO2']:.3f}, CH₄: {p1_state['y_CH4']:.3f}"
-        rows_data.insert(1, ("Phase 1 Reference", p1_str))
+    if active_mode == "p2":
+        norm_str = f"H₂: {normal_state['y_H2']:.3f}, CO: {normal_state['y_CO']:.3f}, CO₂: {normal_state['y_CO2']:.3f}, CH₄: {normal_state['y_CH4']:.3f}"
+        rows_data.insert(1, ("Normal Baseline", norm_str))
 
     df_summary = pd.DataFrame(rows_data, columns=["Parameter", "Value"])
     st.dataframe(df_summary, use_container_width=True, hide_index=True)
@@ -246,7 +246,7 @@ st.markdown("""
 
 # 1) H2 Purity Card
 with col_h2:
-    st.subheader(f"🎯 Predicted H₂ Purity ({phase_label})")
+    st.subheader(f"🎯 Predicted H₂ Purity ({mode_label})")
 
     delta_h2 = pred_h2_purity - 95.0
     st.metric(
@@ -278,7 +278,7 @@ with col_h2:
 
 # 2) CO2 Purity Card
 with col_co2:
-    st.subheader(f"🌱 Predicted CO₂ Purity ({phase_label})")
+    st.subheader(f"🌱 Predicted CO₂ Purity ({mode_label})")
 
     CO2_SPEC = 90.0
     delta_co2 = pred_co2_purity - CO2_SPEC
@@ -314,8 +314,8 @@ st.divider()
 # ==========================================
 # 7. Optimal Feed Time & Rinse Velocity Recommendation
 # ==========================================
-st.subheader(f"🛠️ {phase_label} Optimal Operating Conditions (t_feed & u_rinse)")
-st.caption(f"Searches optimal feed step time and rinse velocity for {phase_label} to maximize productivity while maintaining ≥ 95.0% H₂ and ≥ 90.0% CO₂ purity.")
+st.subheader(f"🛠️ {mode_label} Optimal Operating Conditions (t_feed & u_rinse)")
+st.caption(f"Searches optimal feed step time and rinse velocity under {mode_label} to maximize productivity while maintaining ≥ 95.0% H₂ and ≥ 90.0% CO₂ purity.")
 
 st.markdown("""
     <style>
@@ -345,17 +345,17 @@ st.markdown("""
 col_b1, col_b2, col_b3 = st.columns([1.5, 2, 1.5])
 
 with col_b2:
-    btn_click = st.button(f"🚀 Auto-Search Optimal ({phase_label})", type="primary", use_container_width=True)
+    btn_click = st.button(f"🚀 Auto-Search Optimal ({mode_label})", type="primary", use_container_width=True)
 
 if btn_click:
     with st.spinner("Evaluating 10,251 candidate operating points..."):
         t_start = time.perf_counter()
-        tier2 = optimize_for_phase(active_phase, p1_state, p2_state, h2_spec=95.0, co2_spec=90.0)
+        tier2 = optimize_for_mode(active_mode, normal_state, disturb_state, h2_spec=95.0, co2_spec=90.0)
         t_elapsed = (time.perf_counter() - t_start) * 1000.0
 
     st.success(f"⚡ Search Completed! (Elapsed Time: **{t_elapsed:.1f} ms**)")
 
-    with st.expander(f"📌 **Recommended {phase_label} Operating Conditions (Click to Expand/Collapse)**", expanded=True):
+    with st.expander(f"📌 **Recommended {mode_label} Operating Conditions (Click to Expand/Collapse)**", expanded=True):
         cur_t = active_state['t_feed']
         cur_u = active_state['u_rinse']
 
@@ -364,7 +364,7 @@ if btn_click:
             gain_pct_current = (dt_from_current / cur_t * 100.0) if cur_t > 0 else 0.0
             du_from_current = tier2['u_rinse'] - cur_u
 
-            st.markdown(f"##### 🔸 **Productivity-Maximized Optimal Control Mode ({phase_label})**")
+            st.markdown(f"##### 🔸 **Productivity-Maximized Optimal Control Mode ({mode_label})**")
 
             res_m1, res_m2 = st.columns(2)
 
@@ -385,7 +385,7 @@ if btn_click:
             st.write(f"- **Expected CO₂ Purity**: `{tier2['co2_pred']:.2f} %`")
 
             st.info(
-                f"🎯 **Control Summary ({phase_label})**: Adjusting feed time from **{cur_t:.0f} s $\\rightarrow$ {tier2['t_feed']:.0f} s** "
+                f"🎯 **Control Summary ({mode_label})**: Adjusting feed time from **{cur_t:.0f} s $\\rightarrow$ {tier2['t_feed']:.0f} s** "
                 f"and rinse velocity from **{cur_u:.4f} m/s $\\rightarrow$ {tier2['u_rinse']:.4f} m/s** "
                 f"achieves **{tier2['h2_pred']:.2f}%** H₂ purity and **{tier2['co2_pred']:.2f}%** CO₂ purity."
             )
