@@ -32,7 +32,7 @@ except Exception as e:
 # ==========================================
 DEFAULT_STATES = {
     "p1": {"y_H2": 0.3405, "y_CO": 0.0378, "y_CO2": 0.1514, "y_CH4": 0.0108, "u_rinse": 0.1600, "t_feed": 310.0},
-    "p2": {"y_H2": 0.3550, "y_CO": 0.0320, "y_CO2": 0.1300, "y_CH4": 0.0120, "u_rinse": 0.1150, "t_feed": 310.0}
+    "p2": {"y_H2": 0.3600, "y_CO": 0.0300, "y_CO2": 0.1200, "y_CH4": 0.0150, "u_rinse": 0.1100, "t_feed": 300.0}
 }
 
 if "p1_y_H2" not in st.session_state or "p2_y_H2" not in st.session_state:
