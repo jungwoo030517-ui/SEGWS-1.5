@@ -8,7 +8,7 @@ from SURROGATE import SEWGSSurrogate
 # 1. Page Configuration
 # ==========================================
 st.set_page_config(
-    page_title="SEWGS Purity Prediction & Control",
+    page_title="SEWGS Purity Prediction",
     page_icon="⚡",
     layout="wide"
 )
@@ -240,7 +240,7 @@ inf_ms = (time.perf_counter() - t_inf0) * 1000.0
 pred_h2_purity = float(preds[surrogate.targets[0]])
 pred_co2_purity = float(preds[surrogate.targets[1]])
 
-st.title("⚡ SEWGS Purity Prediction & Control System")
+st.title("⚡ SEWGS Purity Prediction")
 st.caption("AI Surrogate Model for Real-Time H₂ & CO₂ Purity Prediction and Disturbance-Responsive Optimal Control (Base → Disturbance)")
 st.divider()
 
@@ -289,7 +289,7 @@ with col_table:
 
 # 1) H2 Purity Card (with Bar Gauge)
 with col_h2:
-    st.subheader("🎯 Predicted H₂ Purity")
+    st.subheader("🎯 H₂ Purity")
     delta_h2 = pred_h2_purity - 95.0
     st.markdown(
         draw_purity_card_html(pred_h2_purity, 95.0, delta_h2, is_h2=True),
@@ -298,7 +298,7 @@ with col_h2:
 
 # 2) CO2 Purity Card (with Bar Gauge)
 with col_co2:
-    st.subheader("🌱 Predicted CO₂ Purity")
+    st.subheader("🌱 CO₂ Purity")
     CO2_SPEC = 95.0
     delta_co2 = pred_co2_purity - CO2_SPEC
     st.markdown(
