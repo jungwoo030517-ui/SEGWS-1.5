@@ -247,7 +247,7 @@ with col_table:
     df_summary = pd.DataFrame(rows_data, columns=["Parameter", "Value"])
     st.dataframe(df_summary, use_container_width=True, hide_index=True)
 
-# Custom CSS for bold wide metric numbers
+# Custom CSS for bold wide metric numbers (adaptive color for Light/Dark themes)
 st.markdown("""
     <style>
     div[data-testid="stMetricValue"] {
@@ -255,7 +255,7 @@ st.markdown("""
         font-family: 'Arial', monospace !important;
         font-weight: 900 !important;
         letter-spacing: -1px !important;
-        color: #ffffff !important;
+        color: var(--text-color) !important;
     }
     div[data-testid="stMetricLabel"] {
         font-size: 1.15rem !important;
