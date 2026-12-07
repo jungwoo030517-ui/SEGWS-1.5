@@ -57,7 +57,7 @@ N_CAND = len(CAND_T)
 T_N = (CAND_T - CAND_T.min()) / (CAND_T.max() - CAND_T.min() + 1e-12)
 U_N = (CAND_U - CAND_U.min()) / (CAND_U.max() - CAND_U.min() + 1e-12)
 
-def optimize_disturbance_control(base_dict, dist_dict, h2_spec=95.0, co2_spec=90.0, w_u=0.6, margin=0.0):
+def optimize_disturbance_control(base_dict, dist_dict, h2_spec=95.0, co2_spec=95.0, w_u=0.6, margin=0.0):
     Xc = np.empty((N_CAND, 12), dtype=float)
 
     # Phase 1: Fixed Base condition
@@ -79,7 +79,7 @@ def optimize_disturbance_control(base_dict, dist_dict, h2_spec=95.0, co2_spec=90
     Y = surrogate.predict_array(Xc, check=False)
     h2_arr, co2_arr = Y[:, 0], Y[:, 1]
 
-    # Priority 1: Simultaneously satisfy H2 >= 95.0% and CO2 >= 90.0%
+    # Priority 1: Simultaneously satisfy H2 >= 95.0% and CO2 >= 95.0%
     feas_both = (h2_arr >= (h2_spec + margin)) & (co2_arr >= (co2_spec + margin))
     if feas_both.any():
         score = np.where(feas_both, T_N - w_u * U_N, -np.inf)
@@ -283,7 +283,7 @@ with col_h2:
 with col_co2:
     st.subheader("🌱 Predicted CO₂ Purity")
 
-    CO2_SPEC = 90.0
+    CO2_SPEC = 95.0
     delta_co2 = pred_co2_purity - CO2_SPEC
     st.metric(
         label="CO₂ Dry Purity",
@@ -318,7 +318,7 @@ st.divider()
 # 7. Optimal Feed Time & Rinse Velocity Recommendation
 # ==========================================
 st.subheader("🛠️ Disturbance-Responsive Optimal Operating Conditions (t_feed & u_rinse)")
-st.caption("Searches optimal Disturbance feed step time and rinse velocity (given Base state) to maximize productivity while maintaining ≥ 95.0% H₂ and ≥ 90.0% CO₂ purity.")
+st.caption("Searches optimal Disturbance feed step time and rinse velocity (given Base state) to maximize productivity while maintaining ≥ 95.0% H₂ and ≥ 95.0% CO₂ purity.")
 
 st.markdown("""
     <style>
@@ -353,7 +353,7 @@ with col_b2:
 if btn_click:
     with st.spinner(f"Evaluating {N_CAND:,} candidate operating points..."):
         t_start = time.perf_counter()
-        res_opt = optimize_disturbance_control(base_state, dist_state, h2_spec=95.0, co2_spec=90.0)
+        res_opt = optimize_disturbance_control(base_state, dist_state, h2_spec=95.0, co2_spec=95.0)
         t_elapsed = (time.perf_counter() - t_start) * 1000.0
 
     st.success(f"⚡ Search Completed! (Elapsed Time: **{t_elapsed:.1f} ms**)")
@@ -387,7 +387,7 @@ if btn_click:
             )
 
         st.write(f"- **Expected H₂ Purity**: `{res_opt['h2_pred']:.2f} %` (Target ≥ 95.0%)")
-        st.write(f"- **Expected CO₂ Purity**: `{res_opt['co2_pred']:.2f} %` (Target ≥ 90.0%)")
+        st.write(f"- **Expected CO₂ Purity**: `{res_opt['co2_pred']:.2f} %` (Target ≥ 95.0%)")
 
         if res_opt['status'] == 'optimal':
             st.info(
