@@ -180,10 +180,16 @@ st.sidebar.header("⚙️ Operating Parameters")
 
 def render_input_section(container, prefix):
     container.caption("Feed Gas Composition (Mole Fraction)")
-    container.number_input("y_H₂", min_value=float(ranges[f'{prefix}_y_H2'][0]), max_value=float(ranges[f'{prefix}_y_H2'][1]), step=0.005, format="%.4f", key=f"{prefix}_y_H2")
-    container.number_input("y_CO", min_value=float(ranges[f'{prefix}_y_CO'][0]), max_value=float(ranges[f'{prefix}_y_CO'][1]), step=0.002, format="%.4f", key=f"{prefix}_y_CO")
-    container.number_input("y_CO₂", min_value=float(ranges[f'{prefix}_y_CO2'][0]), max_value=float(ranges[f'{prefix}_y_CO2'][1]), step=0.005, format="%.4f", key=f"{prefix}_y_CO2")
-    container.number_input("y_CH₄", min_value=float(ranges[f'{prefix}_y_CH4'][0]), max_value=float(ranges[f'{prefix}_y_CH4'][1]), step=0.001, format="%.4f", key=f"{prefix}_y_CH4")
+
+    h2_lo, h2_hi = float(ranges[f'{prefix}_y_H2'][0]), float(ranges[f'{prefix}_y_H2'][1])
+    co_lo, co_hi = float(ranges[f'{prefix}_y_CO'][0]), float(ranges[f'{prefix}_y_CO'][1])
+    co2_lo, co2_hi = float(ranges[f'{prefix}_y_CO2'][0]), float(ranges[f'{prefix}_y_CO2'][1])
+    ch4_lo, ch4_hi = float(ranges[f'{prefix}_y_CH4'][0]), float(ranges[f'{prefix}_y_CH4'][1])
+
+    container.number_input(f"y_H₂ :gray[{h2_lo:.4g}~{h2_hi:.4g}]", min_value=h2_lo, max_value=h2_hi, step=0.005, format="%.4f", key=f"{prefix}_y_H2")
+    container.number_input(f"y_CO :gray[{co_lo:.4g}~{co_hi:.4g}]", min_value=co_lo, max_value=co_hi, step=0.002, format="%.4f", key=f"{prefix}_y_CO")
+    container.number_input(f"y_CO₂ :gray[{co2_lo:.4g}~{co2_hi:.4g}]", min_value=co2_lo, max_value=co2_hi, step=0.005, format="%.4f", key=f"{prefix}_y_CO2")
+    container.number_input(f"y_CH₄ :gray[{ch4_lo:.4g}~{ch4_hi:.4g}]", min_value=ch4_lo, max_value=ch4_hi, step=0.001, format="%.4f", key=f"{prefix}_y_CH4")
 
     yh2 = st.session_state[f"{prefix}_y_H2"]
     yco = st.session_state[f"{prefix}_y_CO"]
@@ -191,24 +197,32 @@ def render_input_section(container, prefix):
     ych4 = st.session_state[f"{prefix}_y_CH4"]
     yh2o = 1.0 - (yh2 + yco + yco2 + ych4)
 
+    h2o_range_str = ""
+    if f"{prefix}_y_H2O" in ranges:
+        h2o_lo, h2o_hi = float(ranges[f'{prefix}_y_H2O'][0]), float(ranges[f'{prefix}_y_H2O'][1])
+        h2o_range_str = f" (Range: {h2o_lo:.4g}~{h2o_hi:.4g})"
+
     if yh2o < 0:
         container.error(f"⚠️ Sum > 1.0 (y_H₂O = {yh2o:.4f})")
     else:
-        container.info(f"Auto-calculated y_H₂O = **{yh2o:.4f}**")
+        container.info(f"Auto-calculated y_H₂O = **{yh2o:.4f}**{h2o_range_str}")
 
     container.caption("Operating Conditions")
+    u_lo, u_hi = float(ranges[f'{prefix}_u_rinse'][0]), float(ranges[f'{prefix}_u_rinse'][1])
+    t_lo, t_hi = float(ranges[f'{prefix}_t_feed'][0]), float(ranges[f'{prefix}_t_feed'][1])
+
     container.number_input(
-        "Rinse Velocity (m/s)",
-        min_value=float(ranges[f'{prefix}_u_rinse'][0]),
-        max_value=float(ranges[f'{prefix}_u_rinse'][1]),
+        f"Rinse Velocity (m/s) :gray[{u_lo:.4g}~{u_hi:.4g}]",
+        min_value=u_lo,
+        max_value=u_hi,
         step=0.0050,
         format="%.4f",
         key=f"{prefix}_u_rinse"
     )
     container.number_input(
-        "Feed Step Time (s)",
-        min_value=float(ranges[f'{prefix}_t_feed'][0]),
-        max_value=float(ranges[f'{prefix}_t_feed'][1]),
+        f"Feed Step Time (s) :gray[{t_lo:.4g}~{t_hi:.4g}]",
+        min_value=t_lo,
+        max_value=t_hi,
         step=1.0,
         format="%.2f",
         key=f"{prefix}_t_feed"
